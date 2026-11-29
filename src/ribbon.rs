@@ -32,12 +32,6 @@ impl CadModule for OpenCadLispRibbonModule {
                         event: ModuleEvent::Command("APPLOAD".to_string()),
                     }),
                     RibbonItem::LargeTool(ToolDef {
-                        id: "STARTUP",
-                        label: crate::i18n::tr_static("ribbon-tool-startup"),
-                        icon: IconKind::Glyph("⚡"),
-                        event: ModuleEvent::Command("STARTUP".to_string()),
-                    }),
-                    RibbonItem::LargeTool(ToolDef {
                         id: "LSPLIST",
                         label: crate::i18n::tr_static("ribbon-tool-scripts"),
                         icon: IconKind::Glyph("λ"),

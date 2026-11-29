@@ -1001,6 +1001,8 @@ pub enum IdeMessage {
     ConfirmSaveAndProceed,
     DiscardAndProceed,
     CancelSavePrompt,
+    DismissExperimentalNotice,
+    OpenExperimentalIssuesUrl,
     OpenFind,
     OpenReplace,
     CloseFind,

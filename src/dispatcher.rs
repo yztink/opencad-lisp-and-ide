@@ -93,21 +93,37 @@ pub fn dispatch_command(host: &mut dyn HostApi, cmd: &str) -> bool {
             let script_name = parse_script_path_arg(rest);
             if script_name.is_empty() {
                 if primary == "APPLOAD" {
-                    host.start_interactive(Box::new(crate::appload::ApploadCommand::new()));
+                    if crate::experimental_notice::claim_daily_notice() {
+                        host.start_interactive(Box::new(
+                            crate::experimental_notice::ExperimentalNoticeCommand::for_appload(),
+                        ));
+                    } else {
+                        host.start_interactive(Box::new(crate::appload::ApploadCommand::new()));
+                    }
                     return true;
                 }
                 host.push_info(&crate::i18n::tr("cmd-usage-lsp"));
+                return true;
+            }
+            if primary == "APPLOAD" && crate::experimental_notice::claim_daily_notice() {
+                host.start_interactive(Box::new(
+                    crate::experimental_notice::ExperimentalNoticeCommand::for_appload_path(
+                        script_name.to_string(),
+                    ),
+                ));
                 return true;
             }
             set_last_dispatched_command(Some(trimmed.to_string()));
             crate::rust_lisp::load_lisp_file(script_name, host);
             true
         }
-        "STARTUP" | "STARTUPSCRIPTS" => {
-            host.start_interactive(Box::new(crate::appload::ApploadCommand::startup_only()));
-            true
-        }
         "OCIDE" => {
+            if crate::experimental_notice::claim_daily_notice() {
+                host.start_interactive(Box::new(
+                    crate::experimental_notice::ExperimentalNoticeCommand::for_ocide(),
+                ));
+                return true;
+            }
             host.push_info(&crate::i18n::tr("cmd-opening-ide"));
             launch_ide();
             true

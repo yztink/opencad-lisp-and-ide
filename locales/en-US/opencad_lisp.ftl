@@ -10,7 +10,6 @@ ribbon-tab-title = OpenCAD LISP
 ribbon-group-scripting = OpenCAD LISP Scripting
 ribbon-tool-ide = OpenCAD LISP IDE
 ribbon-tool-appload = Appload
-ribbon-tool-startup = Startup
 ribbon-tool-scripts = Scripts
 ribbon-tool-reload = Reload
 ribbon-tool-folder = Folder
@@ -30,9 +29,8 @@ cmd-no-errors = No OpenCAD LISP errors recorded in this session.
 cmd-last-error-title = Last OpenCAD LISP Error
 cmd-python-shelved = Python support is currently shelved. Use OpenCAD LISP (LSP, APPLOAD, LSPRUN, or direct S-expressions).
 
-## APPLOAD & STARTUP Dialogs
+## APPLOAD Dialog
 appload-title = Load/Unload Applications (APPLOAD)
-appload-startup-title = Startup Scripts
 appload-btn-ok = OK
 appload-btn-cancel = Cancel
 appload-filter-lisp = OpenCAD LISP Files (*.lsp;*.lisp)
@@ -42,7 +40,6 @@ appload-checkbox-add-startup = Also add this file to Startup Scripts (auto-load 
 appload-section-startup = Startup Scripts (Auto-loaded with each new drawing)
 appload-label-pick-startup = Pick a script to add to Startup Scripts:
 appload-info-auto-add = Selected scripts above are automatically added to the list below.
-appload-table-startup-only = Startup Scripts List (Auto-loaded in every drawing):
 appload-table-remembered = Remembered Startup Scripts:
 appload-col-path = Auto-Loaded File Path
 appload-status-added = Added "{ $file }" to startup scripts.
@@ -340,3 +337,10 @@ color-purple-lavender = Purple / Lavender (#BD93F9)
 color-magenta = Magenta (#FF79C6)
 color-classic-purple = Classic Purple (#800080)
 color-sienna-brown = Sienna Brown (#A0522D)
+
+## Experimental Notice Dialog
+experimental-notice-title = Experimental Plugin Notice
+experimental-notice-heading = ⚠ OpenCAD LISP is still experimental
+experimental-notice-body = This plugin is still experimental and under active development. You will likely encounter LISP functions or commands that do not work correctly yet. If you find one, please open an issue in the repository so it can be fixed.
+experimental-notice-issues-label = Open an issue on GitHub:
+experimental-notice-btn-dismiss = Dismiss

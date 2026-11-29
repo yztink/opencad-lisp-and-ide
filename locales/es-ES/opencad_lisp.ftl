@@ -10,7 +10,6 @@ ribbon-tab-title = OpenCAD LISP
 ribbon-group-scripting = Scripts OpenCAD LISP
 ribbon-tool-ide = OpenCAD LISP IDE
 ribbon-tool-appload = Cargar app
-ribbon-tool-startup = Inicio
 ribbon-tool-scripts = Scripts
 ribbon-tool-reload = Recargar
 ribbon-tool-folder = Carpeta
@@ -30,9 +29,8 @@ cmd-no-errors = No hay errores de OpenCAD LISP registrados en esta sesión.
 cmd-last-error-title = Último error de OpenCAD LISP
 cmd-python-shelved = El soporte de Python está desactivado actualmente. Use OpenCAD LISP (LSP, APPLOAD, LSPRUN o expresiones S directas).
 
-## APPLOAD & STARTUP Dialogs
+## APPLOAD Dialog
 appload-title = Cargar/Descargar aplicaciones (APPLOAD)
-appload-startup-title = Scripts de inicio
 appload-btn-ok = Aceptar
 appload-btn-cancel = Cancelar
 appload-filter-lisp = Archivos OpenCAD LISP (*.lsp;*.lisp)
@@ -42,7 +40,6 @@ appload-checkbox-add-startup = Añadir también este archivo a Scripts de inicio
 appload-section-startup = Scripts de inicio (cargados automáticamente en cada dibujo nuevo)
 appload-label-pick-startup = Seleccione un script para añadir a Scripts de inicio:
 appload-info-auto-add = Los scripts seleccionados arriba se añaden automáticamente a la lista inferior.
-appload-table-startup-only = Lista de scripts de inicio (carga automática en cada dibujo):
 appload-table-remembered = Scripts de inicio guardados:
 appload-col-path = Ruta de archivo autocargado
 appload-status-added = Se añadió "{ $file }" a los scripts de inicio.
@@ -340,3 +337,10 @@ color-purple-lavender = Púrpura / Lavanda (#BD93F9)
 color-magenta = Magenta (#FF79C6)
 color-classic-purple = Púrpura clásico (#800080)
 color-sienna-brown = Marrón siena (#A0522D)
+
+## Experimental Notice Dialog
+experimental-notice-title = Aviso de complemento experimental
+experimental-notice-heading = ⚠ OpenCAD LISP aún es experimental
+experimental-notice-body = Este complemento sigue siendo experimental y está en desarrollo activo. Es probable que encuentre funciones o comandos LISP que aún no funcionen correctamente. Si encuentra alguno, abra un issue en el repositorio para que podamos corregirlo.
+experimental-notice-issues-label = Abrir un issue en GitHub:
+experimental-notice-btn-dismiss = Descartar

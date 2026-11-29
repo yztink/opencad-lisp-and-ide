@@ -179,7 +179,7 @@ pub fn flatten_dialog_values(values: &HashMap<String, DialogValue>) -> HashMap<S
 pub struct ApploadCommand {
     pub startup_files: Vec<PathBuf>,
     pub dialog_open: bool,
-    pub startup_only: bool,
+    pub show_experimental_notice: bool,
 }
 
 impl ApploadCommand {
@@ -187,15 +187,7 @@ impl ApploadCommand {
         Self {
             startup_files: load_startup_scripts_list(),
             dialog_open: true,
-            startup_only: false,
-        }
-    }
-
-    pub fn startup_only() -> Self {
-        Self {
-            startup_files: load_startup_scripts_list(),
-            dialog_open: true,
-            startup_only: true,
+            show_experimental_notice: false,
         }
     }
 
@@ -203,8 +195,13 @@ impl ApploadCommand {
         Self {
             startup_files: deduplicate_startup_paths(&startup_files),
             dialog_open: true,
-            startup_only: false,
+            show_experimental_notice: false,
         }
+    }
+
+    pub fn with_experimental_notice(mut self, show: bool) -> Self {
+        self.show_experimental_notice = show;
+        self
     }
 
     /// Process a dialog submission using a custom config path (used by unit tests and `on_dialog_response`).
@@ -349,11 +346,7 @@ impl Default for ApploadCommand {
 
 impl InteractiveCommand for ApploadCommand {
     fn prompt(&self) -> String {
-        if self.startup_only {
-            "STARTUP".to_string()
-        } else {
-            "APPLOAD".to_string()
-        }
+        "APPLOAD".to_string()
     }
 
     fn on_point(&mut self, _pt: [f64; 3]) -> CommandStep {
@@ -364,40 +357,15 @@ impl InteractiveCommand for ApploadCommand {
         if !self.dialog_open {
             return None;
         }
+        if self.show_experimental_notice {
+            return Some(crate::experimental_notice::build_plugin_notice_dialog());
+        }
 
         let rows: Vec<Vec<String>> = self
             .startup_files
             .iter()
             .map(|p| vec![p.to_string_lossy().to_string()])
             .collect();
-
-        if self.startup_only {
-            let dialog = DialogDef::new(crate::i18n::tr("appload-startup-title"))
-                .width(580.0)
-                .submit_label(crate::i18n::tr("appload-btn-ok"))
-                .cancel_label(crate::i18n::tr("appload-btn-cancel"))
-                .with_control(DialogControl::FilePicker {
-                    id: "startup_add_file".to_string(),
-                    label: crate::i18n::tr("appload-label-pick-startup"),
-                    default_path: String::new(),
-                    filter_name: crate::i18n::tr("appload-filter-lisp"),
-                    extensions: vec!["lsp".to_string(), "lisp".to_string()],
-                    save: false,
-                })
-                .with_control(DialogControl::InfoText {
-                    text: crate::i18n::tr("appload-info-auto-add"),
-                    align_h: Some(HorizontalAlign::Left),
-                })
-                .with_control(DialogControl::Table {
-                    id: "startup_files".to_string(),
-                    label: Some(crate::i18n::tr("appload-table-startup-only")),
-                    headers: vec![crate::i18n::tr("appload-col-path")],
-                    rows,
-                    allow_add: true,
-                    allow_delete: true,
-                });
-            return Some(dialog);
-        }
 
         let dialog = DialogDef::new(crate::i18n::tr("appload-title"))
             .width(580.0)
@@ -455,6 +423,9 @@ impl InteractiveCommand for ApploadCommand {
     }
 
     fn on_dialog_action(&mut self, event: DialogEvent) -> DialogActionResponse {
+        if self.show_experimental_notice {
+            return crate::experimental_notice::handle_notice_dialog_action(&event);
+        }
         if event.control_id == "startup_add_file" && event.action == "pick" {
             if let Some(DialogValue::FilePath(p)) = event.value {
                 let trimmed = p.trim();
@@ -513,6 +484,10 @@ impl InteractiveCommand for ApploadCommand {
     }
 
     fn on_dialog_response(&mut self, response: DialogResponse) -> CommandStep {
+        if self.show_experimental_notice {
+            self.show_experimental_notice = false;
+            return CommandStep::NeedPoint;
+        }
         let path = startup_scripts_file();
         self.process_response_with_file(response, &path)
     }
@@ -607,39 +582,10 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
-    #[test]
-    fn test_startup_only_command_modal_dialog() {
-        let temp_dir = std::env::temp_dir().join(format!("ocs_startup_dlg_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp_dir);
-        std::fs::create_dir_all(&temp_dir).unwrap();
-        let config_path = temp_dir.join("opencad_lisp_startup.json");
-
-        let mut cmd = ApploadCommand::startup_only();
-        assert_eq!(cmd.prompt(), "STARTUP");
-        let dlg = cmd.modal_dialog().expect("modal dialog should open");
-        assert_eq!(dlg.title, "Startup Scripts");
-        assert_eq!(dlg.submit_label, "OK");
-        assert_eq!(dlg.cancel_label, "Cancel");
-
-        let mut values = HashMap::new();
-        values.insert(
-            "startup_add_file".to_string(),
-            DialogValue::FilePath("C:/scripts/auto_init.lsp".to_string()),
-        );
-        let step = cmd.process_response_with_file(DialogResponse::Submitted(values), &config_path);
-        assert!(matches!(step, CommandStep::Done));
-        assert!(cmd.modal_dialog().is_none());
-
-        let saved = load_startup_scripts_from(&config_path);
-        assert!(saved.iter().any(|p| p.to_string_lossy().contains("auto_init.lsp")));
-
-        let _ = std::fs::remove_dir_all(&temp_dir);
-    }
 
     #[test]
     fn test_appload_command_on_dialog_action_pick_and_remove() {
-        let mut cmd = ApploadCommand::startup_only();
-        cmd.startup_files.clear();
+        let mut cmd = ApploadCommand::with_startup_files(vec![]);
         assert_eq!(cmd.startup_files.len(), 0);
 
         // 1. Pick a file -> should immediately update table and reset picker path
@@ -688,5 +634,22 @@ mod tests {
             other => panic!("Expected DialogActionResponse::UpdateValues, got {:?}", other),
         }
         assert_eq!(cmd.startup_files.len(), 0);
+    }
+
+    #[test]
+    fn test_appload_transitions_from_experimental_notice_to_appload_dialog() {
+        let mut cmd = ApploadCommand::with_startup_files(vec![]).with_experimental_notice(true);
+
+        // First modal must be the single-button experimental notice
+        let notice = cmd.modal_dialog().expect("notice modal should open first");
+        assert_eq!(notice.title, "Experimental Plugin Notice");
+        assert_eq!(notice.submit_label, "Dismiss");
+        assert!(notice.cancel_label.trim().is_empty());
+
+        // Dismissing the notice transitions immediately into the APPLOAD dialog
+        let step = cmd.on_dialog_response(DialogResponse::Submitted(HashMap::new()));
+        assert!(matches!(step, CommandStep::NeedPoint));
+        let appload_dlg = cmd.modal_dialog().expect("APPLOAD modal should open next");
+        assert_eq!(appload_dlg.title, "Load/Unload Applications (APPLOAD)");
     }
 }

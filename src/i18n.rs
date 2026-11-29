@@ -549,8 +549,8 @@ mod tests {
 
         assert_eq!(plain(es_loader.get("ribbon-tool-reload")), "Recargar");
         assert_eq!(
-            plain(es_loader.get("appload-startup-title")),
-            "Scripts de inicio"
+            plain(es_loader.get("appload-title")),
+            "Cargar/Descargar aplicaciones (APPLOAD)"
         );
         assert_eq!(
             format_args_with(&es_loader, "appload-info-updated", &[("count", 1usize.into())]),
@@ -608,8 +608,8 @@ mod tests {
             "Recargar (Disco)"
         );
         assert_eq!(
-            plain(es_loader.get("appload-startup-title")),
-            "Scripts de inicio"
+            plain(es_loader.get("appload-title")),
+            "Cargar/Descargar aplicaciones (APPLOAD)"
         );
 
         // Verify disk-only fr-FR loads and falls back to en-US for omitted keys
