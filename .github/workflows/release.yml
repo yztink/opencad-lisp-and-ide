@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: HakanSeven12/OpenCADStudio
-          ref: v2026.47
+          ref: v2026.48
           path: OpenCADStudio
 
       - name: Redirect deleted HakanSeven12/acadrust URL to hakanaktt/acadrust
