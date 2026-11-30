@@ -5,6 +5,12 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and attach assets to (leave empty for dry-run)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -65,6 +71,7 @@ jobs:
       - name: Checkout opencad-lisp-and-ide
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag || github.ref }}
           path: opencad-lisp-and-ide
 
       - name: Checkout opencad-lisp-engine
@@ -144,10 +151,11 @@ jobs:
             cp opencad-lisp-and-ide/plugin.toml dist/plugin.toml
           fi
 
-      # 5. Upload all artifacts to the GitHub Release (only on tag pushes)
+      # 5. Upload all artifacts to the GitHub Release (on tag pushes or manual tag dispatch)
       - name: Publish Release Assets
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
             dist/*
