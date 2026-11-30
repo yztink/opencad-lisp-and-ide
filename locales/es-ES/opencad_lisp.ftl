@@ -58,6 +58,22 @@ ide-welcome = === OpenCAD LISP IDE (OCIDE) ===
     Escriba código OpenCAD LISP arriba y pulse 'Cargar script' (F5) o 'Cargar selección' (F8).
     Use la línea REPL inferior para evaluación interactiva de OpenCAD LISP.
 
+## OCIDE Menu Bar
+menu-file = Archivo
+menu-file-new = Nuevo
+menu-file-open = Abrir...
+menu-file-save = Guardar
+menu-file-save-as = Guardar como...
+menu-file-close = Cerrar
+menu-edit = Editar
+menu-edit-undo = Deshacer
+menu-edit-redo = Rehacer
+menu-edit-find = Buscar...
+menu-edit-format = Formatear
+menu-sidebars = Barras laterales
+menu-sidebars-variables = Variables
+menu-sidebars-function-list = λ Funciones
+
 ## OCIDE Toolbar
 toolbar-continue-tip = Continuar (F5)
 toolbar-step-over-tip = Pasar por encima (F10)
@@ -70,23 +86,8 @@ toolbar-debugging-badge = ● DEPURANDO
 toolbar-load-script-tip = Cargar script (F5)
 toolbar-load-selection-tip = Cargar selección (F8)
 toolbar-start-debugging-tip = Iniciar depuración
+toolbar-new = Nuevo
 toolbar-new-tab-tip = Nueva pestaña de script
-toolbar-open = Abrir
-toolbar-open-tip = Abrir archivo de script
-toolbar-save = Guardar
-toolbar-save-tip = Guardar archivo de script (Ctrl+S)
-toolbar-save-as = Guardar como...
-toolbar-save-as-tip = Guardar script como nuevo archivo (Ctrl+Shift+S)
-toolbar-undo-tip = Deshacer (Ctrl+Z)
-toolbar-redo-tip = Rehacer (Ctrl+Y / Ctrl+Shift+Z)
-toolbar-format = Formatear
-toolbar-format-tip = Formatear documento OpenCAD LISP (Shift+Alt+F) | Selección (Ctrl+Shift+F)
-toolbar-find = Buscar
-toolbar-find-tip = Buscar (Ctrl+F) | Reemplazar (Ctrl+H)
-toolbar-variables = Variables
-toolbar-variables-tip = Mostrar/Ocultar panel de variables
-toolbar-function-list = λ Funciones
-toolbar-function-list-tip = Mostrar/Ocultar lista de funciones y referencia OpenCAD LISP (F2)
 toolbar-clear-output = Limpiar salida
 toolbar-clear-output-tip = Limpiar consola de salida
 toolbar-switch-to-cad = Ir a CAD
@@ -204,6 +205,17 @@ settings-auto-transparency = Cambiar automáticamente el IDE a transparente al d
 settings-scripts-dir-title = Ubicación predeterminada de scripts
 settings-btn-browse = 📂 Examinar...
 settings-btn-reset = ↺ Restablecer
+settings-backup-title = Copia de seguridad y restauración de ajustes
+settings-backup-note = Guarde una copia de sus ajustes de OCIDE en cualquier carpeta o cargue una copia de seguridad guardada.
+settings-btn-backup = 💾 Hacer copia de seguridad...
+settings-btn-load-backup = 📂 Cargar ajustes...
+settings-backup-saved = Ajustes respaldados en { $path }
+settings-backup-save-failed = No se pudo hacer la copia de seguridad ({ $path }): { $error }
+settings-backup-loaded = Ajustes cargados desde { $path }
+settings-backup-load-failed = No se pudieron cargar los ajustes ({ $path }): { $error }
+dialog-title-backup-settings = Hacer copia de seguridad de ajustes de OCIDE
+dialog-title-load-settings = Cargar copia de seguridad de ajustes de OCIDE
+dialog-filter-json = Ajustes JSON (*.json)
 settings-editor-font-label = Fuente del editor:
 settings-font-size-label = Tamaño:
 settings-btn-default-font = ↺ Fuente predeterminada

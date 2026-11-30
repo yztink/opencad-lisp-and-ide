@@ -237,6 +237,10 @@ pub fn start_ide_server() {
             if let Err(e) = std::fs::write(&port_path, port.to_string()) {
                 eprintln!("[plugin] [OCIDE Server] Failed to write port file {}: {e}", port_path.display());
             } else {
+                crate::paths::cleanup_stale_legacy_file(
+                    &port_path,
+                    &crate::paths::legacy_config_file("ocide_port.txt"),
+                );
                 eprintln!("[plugin] [OCIDE Server] Listening on 127.0.0.1:{port}, port written to {}", port_path.display());
             }
 

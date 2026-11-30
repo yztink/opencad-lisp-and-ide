@@ -61,6 +61,13 @@ pub mod custom_funcs_serde {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopMenu {
+    File,
+    Edit,
+    Sidebars,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsTab {
     #[default]
@@ -418,42 +425,76 @@ impl IdeSettings {
     }
 
     pub fn settings_file_path() -> PathBuf {
-        if let Some(appdata) = std::env::var_os("APPDATA") {
-            PathBuf::from(appdata).join("OpenCADStudio").join("ocide_settings.json")
-        } else if let Some(d) = std::env::var_os("XDG_CONFIG_HOME") {
-            PathBuf::from(d).join("OpenCADStudio").join("ocide_settings.json")
-        } else if let Some(home) = std::env::var_os("HOME") {
-            PathBuf::from(home).join(".config").join("OpenCADStudio").join("ocide_settings.json")
-        } else {
-            PathBuf::from("ocide_settings.json")
+        crate::paths::plugin_data_file("ocide_settings.json")
+    }
+
+    pub fn normalize(&mut self) {
+        self.rebuild_custom_functions_set();
+        self.rebuild_ignored_tooltip_functions_set();
+        if self.custom_function_use_native_color {
+            self.syntax_colors.custom_function = None;
+        } else if self.syntax_colors.custom_function.is_none() {
+            self.syntax_colors.custom_function = Some(Color::from_rgb8(0x82, 0xAA, 0xFF));
         }
+        self.transparency_percent = self.transparency_percent.min(90);
+        self.font_size = self.font_size().clamp(8, 72);
+    }
+
+    /// Load and validate `IdeSettings` from an explicit JSON file path.
+    pub fn load_from_path(path: &std::path::Path) -> Result<Self, String> {
+        const KNOWN_KEYS: &[&str] = &[
+            "breakpoint_color",
+            "execution_color",
+            "transparency_percent",
+            "auto_transparency",
+            "scripts_dir",
+            "font_name",
+            "font_size",
+            "syntax_colors",
+            "custom_functions",
+            "custom_function_use_native_color",
+            "show_function_tooltips",
+            "ignored_tooltip_functions",
+            "user_themes",
+            "current_theme",
+            "format_options",
+            "language",
+        ];
+
+        let content = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let raw: serde_json::Value = serde_json::from_str(&content).map_err(|e| e.to_string())?;
+        let obj = raw
+            .as_object()
+            .ok_or_else(|| "Expected a JSON object".to_string())?;
+        if !KNOWN_KEYS.iter().any(|k| obj.contains_key(*k)) {
+            return Err("File does not appear to be an OCIDE settings backup".to_string());
+        }
+        let mut settings: IdeSettings = serde_json::from_value(raw).map_err(|e| e.to_string())?;
+        settings.normalize();
+        Ok(settings)
+    }
+
+    /// Save `IdeSettings` as pretty-printed JSON to an explicit path.
+    pub fn save_to_path(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+        }
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(path, json).map_err(|e| e.to_string())
     }
 
     pub fn load() -> Self {
-        let path = Self::settings_file_path();
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            if let Ok(mut settings) = serde_json::from_str::<IdeSettings>(&content) {
-                settings.rebuild_custom_functions_set();
-                settings.rebuild_ignored_tooltip_functions_set();
-                if settings.custom_function_use_native_color {
-                    settings.syntax_colors.custom_function = None;
-                } else if settings.syntax_colors.custom_function.is_none() {
-                    settings.syntax_colors.custom_function = Some(Color::from_rgb8(0x82, 0xAA, 0xFF));
-                }
-                return settings;
-            }
-        }
-        Self::default()
+        let new_path = Self::settings_file_path();
+        let legacy_path = crate::paths::legacy_config_file("ocide_settings.json");
+        let path = crate::paths::migrate_legacy_file_if_needed(&new_path, &legacy_path);
+        Self::load_from_path(&path).unwrap_or_default()
     }
 
     pub fn save(&self) {
         let path = Self::settings_file_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, json);
-        }
+        let _ = self.save_to_path(&path);
     }
 }
 
@@ -610,12 +651,11 @@ impl IdeTab {
     pub const MAX_UNDO_DEPTH: usize = 200;
 
     pub fn new_empty(title: String) -> Self {
-        let default_code = ";; OpenCAD LISP script\n";
         Self {
             path: None,
             title,
             dirty: false,
-            content: text_editor::Content::with_text(default_code),
+            content: text_editor::Content::new(),
             breakpoints: BTreeSet::new(),
             debug_paused_line: None,
             debug_paused_span: None,
@@ -926,6 +966,8 @@ pub enum IdeMessage {
     ToggleVariables,
     ToggleSettings,
     ToggleHelpMenu,
+    ToggleMenu(TopMenu),
+    CloseMenus,
     OpenTutorials,
     SetSettingsTab(SettingsTab),
     SetLanguage(Option<String>),
@@ -966,6 +1008,10 @@ pub enum IdeMessage {
     SetAutoTransparency(bool),
     BrowseScriptsDir,
     SetScriptsDir(Option<PathBuf>),
+    BackupSettings,
+    BackupSettingsToPath(Option<PathBuf>),
+    LoadSettingsBackup,
+    LoadSettingsFromPath(Option<PathBuf>),
     ToggleTransparency,
     FocusCad,
     SplitterGrab,
@@ -1134,6 +1180,75 @@ mod tests {
         let json = serde_json::to_string(&custom).expect("serialize settings");
         let roundtrip: IdeSettings = serde_json::from_str(&json).expect("deserialize settings");
         assert_eq!(roundtrip.language.as_deref(), Some("es-ES"));
+    }
+
+    #[test]
+    fn test_ide_settings_backup_save_and_load_roundtrip() {
+        let dir = std::env::temp_dir().join(format!(
+            "ocs_ide_settings_backup_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let backup_file = dir.join("nested").join("my_ocide_backup.json");
+
+        let mut original = IdeSettings::default();
+        original.font_size = 18;
+        original.transparency_percent = 65;
+        original.language = Some("es-ES".to_string());
+        original.update_custom_functions("my-beam, c:column".to_string());
+        original.scripts_dir = Some(PathBuf::from("C:/my/lisp/scripts"));
+
+        original.save_to_path(&backup_file).expect("save backup");
+        let loaded = IdeSettings::load_from_path(&backup_file).expect("load backup");
+
+        assert_eq!(loaded.font_size, 18);
+        assert_eq!(loaded.transparency_percent, 65);
+        assert_eq!(loaded.language.as_deref(), Some("es-ES"));
+        assert!(loaded.custom_functions_set.contains("my-beam"));
+        assert!(loaded.custom_functions_set.contains("c:column"));
+        assert_eq!(loaded.scripts_dir, Some(PathBuf::from("C:/my/lisp/scripts")));
+
+        // Reject unrelated JSON objects and non-object JSON
+        let unrelated = dir.join("not_settings.json");
+        std::fs::write(&unrelated, r#"{"files": ["a.lsp"]}"#).unwrap();
+        assert!(IdeSettings::load_from_path(&unrelated).is_err());
+
+        let array_json = dir.join("array.json");
+        std::fs::write(&array_json, r#"[1, 2, 3]"#).unwrap();
+        assert!(IdeSettings::load_from_path(&array_json).is_err());
+
+        // Clamp out-of-range numeric values on load
+        let clamped_json = dir.join("clamped.json");
+        std::fs::write(&clamped_json, r#"{"font_size": 250, "transparency_percent": 99}"#).unwrap();
+        let clamped = IdeSettings::load_from_path(&clamped_json).expect("load clamped");
+        assert_eq!(clamped.font_size, 72);
+        assert_eq!(clamped.transparency_percent, 90);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_plugin_data_files_live_inside_plugin_folder() {
+        let expected_dir = crate::paths::plugin_data_dir();
+        assert_eq!(IdeSettings::settings_file_path(), expected_dir.join("ocide_settings.json"));
+        assert_eq!(crate::ide::protocol::port_file_path(), expected_dir.join("ocide_port.txt"));
+        if std::env::var("OCS_STARTUP_SCRIPTS_FILE").map(|v| v.trim().is_empty()).unwrap_or(true) {
+            assert_eq!(
+                crate::appload::startup_scripts_file(),
+                expected_dir.join("opencad_lisp_startup.json")
+            );
+        }
+        if std::env::var("OCS_EXPERIMENTAL_NOTICE_FILE").map(|v| v.trim().is_empty()).unwrap_or(true) {
+            assert_eq!(
+                crate::experimental_notice::notice_state_file(),
+                expected_dir.join("opencad_lisp_notice.json")
+            );
+        }
+        // User scripts folder intentionally remains outside the plugin folder.
+        assert!(!default_scripts_dir().starts_with(&expected_dir));
     }
 }
 }

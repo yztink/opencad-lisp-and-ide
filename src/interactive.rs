@@ -50,12 +50,10 @@ use std::time::Duration;
 pub fn dbg_trace(msg: &str) {
     if std::env::var_os("OCS_TRACE").is_some() {
         use std::io::Write;
-        let log_dir = std::env::var_os("APPDATA")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join("OpenCADStudio");
-        let _ = std::fs::create_dir_all(&log_dir);
-        let path = log_dir.join("interactive_trace.log");
+        let path = crate::paths::plugin_data_file("interactive_trace.log");
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
             let _ = writeln!(f, "[{:?}] {}", std::time::SystemTime::now(), msg);
         }

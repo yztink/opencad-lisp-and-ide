@@ -14,7 +14,7 @@ pub struct StartupScripts {
     pub files: Vec<PathBuf>,
 }
 
-/// Returns the path to `opencad_lisp_startup.json` in the OpenCAD Studio configuration directory.
+/// Returns the path to `opencad_lisp_startup.json` inside the plugin directory.
 /// Can be overridden via `OCS_STARTUP_SCRIPTS_FILE` for isolated testing.
 pub fn startup_scripts_file() -> PathBuf {
     if let Ok(custom) = std::env::var("OCS_STARTUP_SCRIPTS_FILE") {
@@ -23,16 +23,7 @@ pub fn startup_scripts_file() -> PathBuf {
             return PathBuf::from(trimmed);
         }
     }
-    let base = if let Some(appdata) = std::env::var_os("APPDATA") {
-        PathBuf::from(appdata)
-    } else if let Some(d) = std::env::var_os("XDG_CONFIG_HOME") {
-        PathBuf::from(d)
-    } else if let Some(home) = std::env::var_os("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".")
-    };
-    base.join("OpenCADStudio").join("opencad_lisp_startup.json")
+    crate::paths::plugin_data_file("opencad_lisp_startup.json")
 }
 
 /// Deduplicates a slice of file paths while preserving order (case-insensitive on Windows).
@@ -71,9 +62,20 @@ pub fn load_startup_scripts_from(path: &Path) -> Vec<PathBuf> {
     deduplicate_startup_paths(&parsed.files)
 }
 
-/// Load the remembered Startup Scripts list from the default config location.
+/// Load the remembered Startup Scripts list from the default plugin data location
+/// (automatically migrating from the legacy OpenCADStudio root path if present).
 pub fn load_startup_scripts_list() -> Vec<PathBuf> {
-    load_startup_scripts_from(&startup_scripts_file())
+    let custom_override = std::env::var("OCS_STARTUP_SCRIPTS_FILE")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false);
+    let path = if custom_override {
+        startup_scripts_file()
+    } else {
+        let new_path = startup_scripts_file();
+        let legacy_path = crate::paths::legacy_config_file("opencad_lisp_startup.json");
+        crate::paths::migrate_legacy_file_if_needed(&new_path, &legacy_path)
+    };
+    load_startup_scripts_from(&path)
 }
 
 /// Save the Startup Scripts list to a specific JSON file path.

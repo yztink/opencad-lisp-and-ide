@@ -104,15 +104,7 @@ pub enum PluginToIde {
     HostClosing,
 }
 
-/// Returns the path to the file storing the active IDE IPC port.
+/// Returns the path to the file storing the active IDE IPC port inside the plugin directory.
 pub fn port_file_path() -> std::path::PathBuf {
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        std::path::PathBuf::from(appdata).join("OpenCADStudio").join("ocide_port.txt")
-    } else if let Some(d) = std::env::var_os("XDG_CONFIG_HOME") {
-        std::path::PathBuf::from(d).join("OpenCADStudio").join("ocide_port.txt")
-    } else if let Some(home) = std::env::var_os("HOME") {
-        std::path::PathBuf::from(home).join(".config").join("OpenCADStudio").join("ocide_port.txt")
-    } else {
-        std::path::PathBuf::from("ocide_port.txt")
-    }
+    crate::paths::plugin_data_file("ocide_port.txt")
 }

@@ -1,3 +1,4 @@
+pub mod paths;
 pub mod i18n;
 pub mod experimental_notice;
 pub mod context;

@@ -4,7 +4,7 @@
 //! Design guarantees:
 //! - Shared across both the OpenCAD Studio plugin DLL (`APPLOAD`) and the
 //!   standalone `opencad_lisp_ide` binary (`OCIDE`) via a single JSON file in
-//!   the OpenCAD Studio config directory (`opencad_lisp_notice.json`).
+//!   the plugin directory (`opencad_lisp_notice.json`).
 //! - Uses a process-wide latch (`CLAIMED_IN_PROCESS`) in addition to the local
 //!   calendar date (`YYYY-MM-DD`) so a program left open across midnight does
 //!   not re-trigger the dialog until it is closed and reopened.
@@ -34,7 +34,7 @@ struct ExperimentalNoticeState {
     last_shown_date: Option<String>,
 }
 
-/// Returns the path to `opencad_lisp_notice.json` in the OpenCAD Studio config directory.
+/// Returns the path to `opencad_lisp_notice.json` inside the plugin directory.
 /// Can be overridden via `OCS_EXPERIMENTAL_NOTICE_FILE` for isolated testing.
 pub fn notice_state_file() -> PathBuf {
     if let Ok(custom) = std::env::var("OCS_EXPERIMENTAL_NOTICE_FILE") {
@@ -43,16 +43,7 @@ pub fn notice_state_file() -> PathBuf {
             return PathBuf::from(trimmed);
         }
     }
-    let base = if let Some(appdata) = std::env::var_os("APPDATA") {
-        PathBuf::from(appdata)
-    } else if let Some(d) = std::env::var_os("XDG_CONFIG_HOME") {
-        PathBuf::from(d)
-    } else if let Some(home) = std::env::var_os("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".")
-    };
-    base.join("OpenCADStudio").join("opencad_lisp_notice.json")
+    crate::paths::plugin_data_file("opencad_lisp_notice.json")
 }
 
 /// Current local calendar date formatted as `YYYY-MM-DD` without extra crate dependencies.
@@ -188,7 +179,20 @@ pub fn claim_daily_notice() -> bool {
         }
     }
 
-    claim_daily_notice_for_session(&CLAIMED_IN_PROCESS, &notice_state_file(), &local_today_iso())
+    let custom_override = std::env::var("OCS_EXPERIMENTAL_NOTICE_FILE")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false);
+    let path = if custom_override {
+        notice_state_file()
+    } else {
+        let new_path = notice_state_file();
+        let legacy_path = crate::paths::legacy_config_file("opencad_lisp_notice.json");
+        let resolved = crate::paths::migrate_legacy_file_if_needed(&new_path, &legacy_path);
+        crate::paths::cleanup_stale_legacy_file(&new_path, &legacy_path);
+        resolved
+    };
+
+    claim_daily_notice_for_session(&CLAIMED_IN_PROCESS, &path, &local_today_iso())
 }
 
 /// Open the repository's GitHub Issues page in the user's default web browser.

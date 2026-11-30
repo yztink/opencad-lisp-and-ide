@@ -8,7 +8,7 @@ use crate::ide::protocol::{DebugCommand, DebugEvent, IdeToPlugin, PluginToIde};
 use crate::ide::view::{identifier_at_cursor, view_standalone_window};
 use crate::ide::{
     compute_search_matches, ContextMenuState, FindReplaceState, IdeMessage, IdeSettings, IdeTab, SettingsTab,
-    SyntaxColorTarget, SyntaxPreset,
+    SyntaxColorTarget, SyntaxPreset, TopMenu,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -51,6 +51,7 @@ pub struct IdeApp {
     pub settings: IdeSettings,
     pub settings_open: bool,
     pub help_menu_open: bool,
+    pub open_menu: Option<TopMenu>,
     pub settings_tab: SettingsTab,
     pub active_color_target: SyntaxColorTarget,
     pub syntax_hex_input: String,
@@ -62,6 +63,8 @@ pub struct IdeApp {
     pub new_custom_func_input: String,
     pub selected_ignored_func: Option<String>,
     pub new_ignored_func_input: String,
+    pub settings_backup_status: Option<(bool, String)>,
+    pub last_backup_dir: Option<std::path::PathBuf>,
     pub save_prompt: Option<crate::ide::SavePromptState>,
     pub experimental_notice_open: bool,
     pub find_replace: FindReplaceState,
@@ -522,6 +525,7 @@ impl IdeApp {
             settings,
             settings_open: false,
             help_menu_open: false,
+            open_menu: None,
             settings_tab: SettingsTab::General,
             active_color_target,
             syntax_hex_input,
@@ -533,6 +537,8 @@ impl IdeApp {
             new_custom_func_input: String::new(),
             selected_ignored_func: None,
             new_ignored_func_input: String::new(),
+            settings_backup_status: None,
+            last_backup_dir: None,
             save_prompt: None,
             experimental_notice_open: crate::experimental_notice::claim_daily_notice(),
             find_replace: FindReplaceState::default(),
@@ -554,6 +560,20 @@ impl IdeApp {
     }
 
     pub fn update(&mut self, message: IdeMessage) -> Task<IdeMessage> {
+        if !matches!(
+            message,
+            IdeMessage::Tick
+                | IdeMessage::PluginEvent(_)
+                | IdeMessage::MouseMoved(_)
+                | IdeMessage::WindowResized(_)
+                | IdeMessage::ToggleMenu(_)
+                | IdeMessage::ToggleHelpMenu
+                | IdeMessage::CloseMenus
+                | IdeMessage::CloseContextMenu
+        ) {
+            self.open_menu = None;
+            self.help_menu_open = false;
+        }
         match message {
             IdeMessage::Tick => {
                 let mut tasks = Vec::new();
@@ -1857,13 +1877,30 @@ impl IdeApp {
             IdeMessage::ToggleSettings => {
                 self.help_menu_open = false;
                 self.settings_open = !self.settings_open;
+                self.settings_backup_status = None;
                 if !self.settings_open {
                     self.refresh_editor_highlighting();
                 }
                 Task::none()
             }
             IdeMessage::ToggleHelpMenu => {
+                self.open_menu = None;
                 self.help_menu_open = !self.help_menu_open;
+                Task::none()
+            }
+            IdeMessage::ToggleMenu(menu) => {
+                self.help_menu_open = false;
+                self.context_menu = None;
+                self.open_menu = if self.open_menu == Some(menu) {
+                    None
+                } else {
+                    Some(menu)
+                };
+                Task::none()
+            }
+            IdeMessage::CloseMenus => {
+                self.open_menu = None;
+                self.help_menu_open = false;
                 Task::none()
             }
             IdeMessage::OpenTutorials => {
@@ -2244,6 +2281,120 @@ impl IdeApp {
                 self.settings.save();
                 Task::none()
             }
+            IdeMessage::BackupSettings => {
+                let start_dir = self.last_backup_dir.clone();
+                let title = crate::i18n::tr("dialog-title-backup-settings");
+                let filter_json = crate::i18n::tr("dialog-filter-json");
+                let filter_all = crate::i18n::tr("dialog-filter-all");
+                Task::perform(
+                    async move {
+                        let mut dlg = rfd::AsyncFileDialog::new()
+                            .set_title(&title)
+                            .set_file_name("ocide_settings.json")
+                            .add_filter(&filter_json, &["json"])
+                            .add_filter(&filter_all, &["*"]);
+                        if let Some(dir) = start_dir {
+                            if dir.exists() {
+                                dlg = dlg.set_directory(&dir);
+                            }
+                        }
+                        dlg.save_file().await.map(|f| f.path().to_path_buf())
+                    },
+                    IdeMessage::BackupSettingsToPath,
+                )
+            }
+            IdeMessage::BackupSettingsToPath(opt) => {
+                if let Some(path) = opt {
+                    if let Some(parent) = path.parent() {
+                        self.last_backup_dir = Some(parent.to_path_buf());
+                    }
+                    let path_str = path.display().to_string();
+                    match self.settings.save_to_path(&path) {
+                        Ok(()) => {
+                            let msg = crate::i18n::tr_args(
+                                "settings-backup-saved",
+                                &[("path", path_str.as_str().into())],
+                            );
+                            self.settings_backup_status = Some((false, msg.clone()));
+                            self.append_to_console(&format!("[IDE] {msg}\n"));
+                        }
+                        Err(err) => {
+                            let msg = crate::i18n::tr_args(
+                                "settings-backup-save-failed",
+                                &[("path", path_str.as_str().into()), ("error", err.as_str().into())],
+                            );
+                            self.settings_backup_status = Some((true, msg.clone()));
+                            self.append_to_console(&format!("[IDE] {msg}\n"));
+                        }
+                    }
+                }
+                Task::none()
+            }
+            IdeMessage::LoadSettingsBackup => {
+                let start_dir = self.last_backup_dir.clone();
+                let title = crate::i18n::tr("dialog-title-load-settings");
+                let filter_json = crate::i18n::tr("dialog-filter-json");
+                let filter_all = crate::i18n::tr("dialog-filter-all");
+                Task::perform(
+                    async move {
+                        let mut dlg = rfd::AsyncFileDialog::new()
+                            .set_title(&title)
+                            .add_filter(&filter_json, &["json"])
+                            .add_filter(&filter_all, &["*"]);
+                        if let Some(dir) = start_dir {
+                            if dir.exists() {
+                                dlg = dlg.set_directory(&dir);
+                            }
+                        }
+                        dlg.pick_file().await.map(|f| f.path().to_path_buf())
+                    },
+                    IdeMessage::LoadSettingsFromPath,
+                )
+            }
+            IdeMessage::LoadSettingsFromPath(opt) => {
+                if let Some(path) = opt {
+                    if let Some(parent) = path.parent() {
+                        self.last_backup_dir = Some(parent.to_path_buf());
+                    }
+                    let path_str = path.display().to_string();
+                    match IdeSettings::load_from_path(&path) {
+                        Ok(loaded) => {
+                            self.settings = loaded;
+                            self.settings.save();
+                            self.syntax_hex_input = color_to_hex(
+                                self.settings.get_target_color(self.active_color_target),
+                            );
+                            self.font_size_input = self.settings.font_size().to_string();
+                            self.transparency_input =
+                                self.settings.transparency_percent.to_string();
+                            self.selected_theme_name = self.settings.detect_theme_name();
+                            self.selected_custom_func = None;
+                            self.selected_ignored_func = None;
+                            let _ = crate::i18n::set_language(self.settings.language.as_deref());
+                            self.refresh_editor_highlighting();
+                            if self.is_transparent {
+                                #[cfg(windows)]
+                                apply_window_transparency(true, self.settings.transparency_percent);
+                            }
+                            let msg = crate::i18n::tr_args(
+                                "settings-backup-loaded",
+                                &[("path", path_str.as_str().into())],
+                            );
+                            self.settings_backup_status = Some((false, msg.clone()));
+                            self.append_to_console(&format!("[IDE] {msg}\n"));
+                        }
+                        Err(err) => {
+                            let msg = crate::i18n::tr_args(
+                                "settings-backup-load-failed",
+                                &[("path", path_str.as_str().into()), ("error", err.as_str().into())],
+                            );
+                            self.settings_backup_status = Some((true, msg.clone()));
+                            self.append_to_console(&format!("[IDE] {msg}\n"));
+                        }
+                    }
+                }
+                Task::none()
+            }
             IdeMessage::ToggleTransparency => {
                 self.is_transparent = !self.is_transparent;
                 #[cfg(windows)]
@@ -2281,7 +2432,9 @@ impl IdeApp {
                 Task::none()
             }
             IdeMessage::CloseContextMenu => {
-                let had_menu = self.context_menu.take().is_some();
+                let had_menu = self.context_menu.take().is_some()
+                    || self.open_menu.take().is_some()
+                    || std::mem::take(&mut self.help_menu_open);
                 if !had_menu && self.find_replace.is_open {
                     self.find_replace.is_open = false;
                     return iced::widget::operation::focus(crate::ide::view::EDITOR_ID);
@@ -2904,6 +3057,7 @@ impl IdeApp {
             &self.settings,
             self.settings_open,
             self.help_menu_open,
+            self.open_menu,
             self.settings_tab,
             self.active_color_target,
             &self.syntax_hex_input,
@@ -2913,6 +3067,7 @@ impl IdeApp {
             &self.new_theme_name,
             self.selected_custom_func.as_deref(),
             &self.new_custom_func_input,
+            self.settings_backup_status.as_ref().map(|(is_err, s)| (*is_err, s.as_str())),
             matches_ref,
             self.autocomplete_selected_index,
             self.context_menu.as_ref(),

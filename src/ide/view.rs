@@ -4,7 +4,7 @@
 
 use crate::i18n::{tr, tr_args};
 use crate::ide::highlight::{available_monospace_fonts, DEFAULT_FONT_NAME};
-use crate::ide::{ContextMenuState, IdeMessage, IdeSettings, IdeTab, SettingsTab, SyntaxColorTarget};
+use crate::ide::{ContextMenuState, IdeMessage, IdeSettings, IdeTab, SettingsTab, SyntaxColorTarget, TopMenu};
 use iced::widget::{
     button, column, container, mouse_area, pick_list, row, scrollable, slider, stack, text, text_editor, text_input, Space,
 };
@@ -728,6 +728,7 @@ pub fn view_standalone_window<'a>(
     settings: &'a IdeSettings,
     settings_open: bool,
     help_menu_open: bool,
+    open_menu: Option<TopMenu>,
     settings_tab: SettingsTab,
     active_color_target: SyntaxColorTarget,
     syntax_hex_input: &'a str,
@@ -737,6 +738,7 @@ pub fn view_standalone_window<'a>(
     new_theme_name: &'a str,
     selected_custom_func: Option<&'a str>,
     new_custom_func_input: &'a str,
+    settings_backup_status: Option<(bool, &'a str)>,
     autocomplete_matches: Option<&'a [String]>,
     autocomplete_selected_index: usize,
     context_menu: Option<&'a ContextMenuState>,
@@ -770,6 +772,7 @@ pub fn view_standalone_window<'a>(
         settings,
         settings_open,
         help_menu_open,
+        open_menu,
         settings_tab,
         active_color_target,
         syntax_hex_input,
@@ -779,6 +782,7 @@ pub fn view_standalone_window<'a>(
         new_theme_name,
         selected_custom_func,
         new_custom_func_input,
+        settings_backup_status,
         autocomplete_matches,
         autocomplete_selected_index,
         context_menu,
@@ -857,6 +861,7 @@ fn render_settings_dialog<'a>(
     new_theme_name: &'a str,
     selected_custom_func: Option<&'a str>,
     new_custom_func_input: &'a str,
+    settings_backup_status: Option<(bool, &'a str)>,
     window_height: f32,
     _theme: &'a Theme,
 ) -> Element<'a, IdeMessage> {
@@ -1016,7 +1021,7 @@ fn render_settings_dialog<'a>(
             .spacing(8)
             .align_y(iced::Center);
 
-            column![
+            let mut general_col = column![
                 text(tr("settings-language-title")).size(13),
                 lang_row,
                 text(tr("settings-language-note")).size(11).style(muted_style),
@@ -1067,9 +1072,39 @@ fn render_settings_dialog<'a>(
                 ]
                 .spacing(6)
                 .align_y(iced::Center),
+                Space::new().height(Length::Fixed(4.0)),
+                dialog_sep(),
+                text(tr("settings-backup-title")).size(13),
+                text(tr("settings-backup-note")).size(11).style(muted_style),
+                row![
+                    button(text(tr("settings-btn-backup")).size(12))
+                        .on_press(IdeMessage::BackupSettings)
+                        .padding([6, 12])
+                        .style(button::primary),
+                    button(text(tr("settings-btn-load-backup")).size(12))
+                        .on_press(IdeMessage::LoadSettingsBackup)
+                        .padding([6, 12])
+                        .style(ide_secondary_button),
+                ]
+                .spacing(8)
+                .align_y(iced::Center),
             ]
-            .spacing(8)
-            .into()
+            .spacing(8);
+
+            if let Some((is_error, status_msg)) = settings_backup_status {
+                let status_color = if is_error {
+                    iced::Color::from_rgb8(0xFF, 0x7A, 0x7A)
+                } else {
+                    iced::Color::from_rgb8(0x7C, 0xE3, 0x8B)
+                };
+                general_col = general_col.push(
+                    text(status_msg).size(11).style(move |_t: &Theme| text::Style {
+                        color: Some(status_color),
+                    }),
+                );
+            }
+
+            general_col.into()
         }
         SettingsTab::EditorSyntax => {
             // 1. Font Selection
@@ -1845,6 +1880,7 @@ fn render_ide_layout<'a>(
     settings: &'a IdeSettings,
     settings_open: bool,
     help_menu_open: bool,
+    open_menu: Option<TopMenu>,
     settings_tab: SettingsTab,
     active_color_target: SyntaxColorTarget,
     syntax_hex_input: &'a str,
@@ -1854,6 +1890,7 @@ fn render_ide_layout<'a>(
     new_theme_name: &'a str,
     selected_custom_func: Option<&'a str>,
     new_custom_func_input: &'a str,
+    settings_backup_status: Option<(bool, &'a str)>,
     autocomplete_matches: Option<&'a [String]>,
     autocomplete_selected_index: usize,
     context_menu: Option<&'a ContextMenuState>,
@@ -1869,6 +1906,49 @@ fn render_ide_layout<'a>(
     let alpha = 1.0;
     #[cfg(not(windows))]
     let alpha = if is_transparent { trans_fraction } else { 1.0 };
+
+    // ── 0. Top Menu Bar ───────────────────────────────────────────────────────
+    let menu_bar_btn = |label: String, menu: TopMenu, fixed_w: Option<f32>| {
+        let is_open = open_menu == Some(menu);
+        let mut b = button(
+            container(text(label).size(12))
+                .center_x(if fixed_w.is_some() { Fill } else { Length::Shrink })
+                .center_y(Fill),
+        )
+        .on_press(IdeMessage::ToggleMenu(menu))
+        .height(Length::Fixed(22.0))
+        .padding(if fixed_w.is_some() { [2, 6] } else { [2, 10] })
+        .style(if is_open { button::primary } else { button::text });
+        if let Some(w) = fixed_w {
+            b = b.width(Length::Fixed(w));
+        }
+        b
+    };
+
+    let menu_bar = container(
+        row![
+            menu_bar_btn(tr("menu-file"), TopMenu::File, Some(64.0)),
+            menu_bar_btn(tr("menu-edit"), TopMenu::Edit, Some(64.0)),
+            menu_bar_btn(tr("menu-sidebars"), TopMenu::Sidebars, None),
+            Space::new().width(Fill),
+        ]
+        .spacing(2)
+        .align_y(iced::Center),
+    )
+    .padding([2, 4])
+    .width(Fill)
+    .height(Length::Fixed(26.0))
+    .style(move |_t: &Theme| container::Style {
+        background: Some(Background::Color(
+            iced::Color::from_rgb(0.14, 0.15, 0.18).scale_alpha(alpha),
+        )),
+        border: Border {
+            color: IDE_DARK_GRAY.scale_alpha(alpha),
+            width: 1.0,
+            radius: 4.0.into(),
+        },
+        ..Default::default()
+    });
 
     // ── 1. Top Toolbar ────────────────────────────────────────────────────────
     let vsep = move || {
@@ -2027,125 +2107,16 @@ fn render_ide_layout<'a>(
     }
 
     let btn_new = ide_tooltip(
-        button(text("+").size(20))
+        button(text(tr("toolbar-new")).size(14))
             .on_press(IdeMessage::NewTab)
             .padding([6, 12])
             .style(ide_secondary_button),
         tr("toolbar-new-tab-tip"),
     );
 
-    let btn_open = ide_tooltip(
-        button(text(tr("toolbar-open")).size(14))
-            .on_press(IdeMessage::OpenFile)
-            .padding([6, 12])
-            .style(ide_secondary_button),
-        tr("toolbar-open-tip"),
-    );
-
-    let btn_save = ide_tooltip(
-        button(text(tr("toolbar-save")).size(14))
-            .on_press(IdeMessage::SaveTab)
-            .padding([6, 12])
-            .style(ide_secondary_button),
-        tr("toolbar-save-tip"),
-    );
-
-    let btn_save_as = ide_tooltip(
-        button(text(tr("toolbar-save-as")).size(14))
-            .on_press(IdeMessage::SaveTabAs)
-            .padding([6, 12])
-            .style(ide_secondary_button),
-        tr("toolbar-save-as-tip"),
-    );
-
-    let btn_undo = ide_tooltip(
-        button(text("↶").size(16))
-            .on_press(IdeMessage::Undo)
-            .padding([6, 10])
-            .style(ide_secondary_button),
-        tr("toolbar-undo-tip"),
-    );
-
-    let btn_redo = ide_tooltip(
-        button(text("↷").size(16))
-            .on_press(IdeMessage::Redo)
-            .padding([6, 10])
-            .style(ide_secondary_button),
-        tr("toolbar-redo-tip"),
-    );
-
     let has_tab_selection = tabs.get(active_tab).map_or(false, |t| {
         t.content.selection().is_some() || t.last_edit_cursor.and_then(|c| c.selection).is_some()
     });
-
-    let btn_format = ide_tooltip(
-        button(text(tr("toolbar-format")).size(14))
-            .on_press(if has_tab_selection {
-                IdeMessage::FormatSelection
-            } else {
-                IdeMessage::FormatDocument
-            })
-            .padding([6, 12])
-            .style(ide_secondary_button),
-        tr("toolbar-format-tip"),
-    );
-
-    let btn_find = ide_tooltip(
-        button(
-            row![
-                text("🔍").size(13),
-                text(tr("toolbar-find")).size(14),
-            ]
-            .spacing(4)
-            .align_y(iced::Center),
-        )
-        .on_press(IdeMessage::OpenFind)
-        .padding([6, 12])
-        .style(if find_replace.is_open {
-            button::primary
-        } else {
-            ide_secondary_button
-        }),
-        tr("toolbar-find-tip"),
-    );
-
-    let btn_variables = ide_tooltip(
-        button(
-            row![
-                text(if variables_open { "▾" } else { "▸" }).size(12),
-                text(tr("toolbar-variables")).size(14),
-            ]
-            .spacing(4)
-            .align_y(iced::Center),
-        )
-        .on_press(IdeMessage::ToggleVariables)
-        .padding([6, 12])
-        .style(if variables_open {
-            button::primary
-        } else {
-            ide_secondary_button
-        }),
-        tr("toolbar-variables-tip"),
-    );
-
-    let btn_api_drawer = ide_tooltip(
-        button(
-            row![
-                text(if api_drawer_open { "◀" } else { "▶" }).size(12),
-                text(tr("toolbar-function-list")).size(14),
-            ]
-            .spacing(4)
-            .align_y(iced::Center),
-        )
-        .on_press(IdeMessage::ToggleApiDrawer)
-        .padding([6, 12])
-        .style(if api_drawer_open {
-            button::primary
-        } else {
-            ide_secondary_button
-        }),
-        tr("toolbar-function-list-tip"),
-    );
 
     let btn_clear = ide_tooltip(
         button(text(tr("toolbar-clear-output")).size(13))
@@ -2233,16 +2204,6 @@ fn render_ide_layout<'a>(
 
     toolbar_items = toolbar_items
         .push(btn_new)
-        .push(btn_open)
-        .push(btn_save)
-        .push(btn_save_as)
-        .push(btn_undo)
-        .push(btn_redo)
-        .push(btn_format)
-        .push(btn_find)
-        .push(vsep())
-        .push(btn_variables)
-        .push(btn_api_drawer)
         .push(Space::new().width(Fill));
 
     if let Some(btn) = switch_to_cad_btn {
@@ -3922,6 +3883,7 @@ fn render_ide_layout<'a>(
     // ── 8. Full Layout ───────────────────────────────────────────────────────
     let full_layout = container(
         column![
+            menu_bar,
             toolbar_bar,
             center_workspace,
             splitter,
@@ -3950,6 +3912,143 @@ fn render_ide_layout<'a>(
     };
 
     let mut full_stack = stack![base_element];
+
+    if let Some(active_menu) = open_menu {
+        // Leave top 28px uncovered so clicking another menu bar item switches directly in 1 click
+        let dismiss_backdrop = container(
+            mouse_area(
+                container(Space::new())
+                    .width(Fill)
+                    .height(Fill),
+            )
+            .on_press(IdeMessage::CloseMenus),
+        )
+        .width(Fill)
+        .height(Fill)
+        .padding(iced::Padding {
+            top: 28.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 0.0,
+        });
+
+        let menu_sep = || {
+            container(Space::new())
+                .width(Fill)
+                .height(Length::Fixed(1.0))
+                .style(|_t: &Theme| container::Style {
+                    background: Some(Background::Color(IDE_DARK_GRAY)),
+                    ..Default::default()
+                })
+        };
+
+        let menu_item = |label: String, shortcut: &'static str, msg: IdeMessage| {
+            let mut item_row = row![text(label).size(12), Space::new().width(Fill)]
+                .spacing(12)
+                .align_y(iced::Center);
+            if !shortcut.is_empty() {
+                item_row = item_row.push(text(shortcut).size(11).style(muted_style));
+            }
+            button(item_row)
+                .on_press(msg)
+                .width(Fill)
+                .padding([5, 10])
+                .style(ide_secondary_button)
+        };
+
+        let sidebar_item = |label: String, checked: bool, shortcut: &'static str, msg: IdeMessage| {
+            let check_mark = if checked { "✓" } else { " " };
+            let mut item_row = row![
+                text(check_mark).size(12).width(Length::Fixed(14.0)),
+                text(label).size(12),
+                Space::new().width(Fill),
+            ]
+            .spacing(6)
+            .align_y(iced::Center);
+            if !shortcut.is_empty() {
+                item_row = item_row.push(text(shortcut).size(11).style(muted_style));
+            }
+            button(item_row)
+                .on_press(msg)
+                .width(Fill)
+                .padding([5, 10])
+                .style(ide_secondary_button)
+        };
+
+        let (dropdown_content, left_offset): (Element<'a, IdeMessage>, f32) = match active_menu {
+            TopMenu::File => (
+                column![
+                    menu_item(tr("menu-file-new"), "Ctrl+N", IdeMessage::NewTab),
+                    menu_item(tr("menu-file-open"), "Ctrl+O", IdeMessage::OpenFile),
+                    menu_item(tr("menu-file-save"), "Ctrl+S", IdeMessage::SaveTab),
+                    menu_item(tr("menu-file-save-as"), "Ctrl+Shift+S", IdeMessage::SaveTabAs),
+                    menu_sep(),
+                    menu_item(tr("menu-file-close"), "", IdeMessage::WindowCloseRequested),
+                ]
+                .spacing(3)
+                .width(Length::Fixed(210.0))
+                .into(),
+                10.0,
+            ),
+            TopMenu::Edit => (
+                column![
+                    menu_item(tr("menu-edit-undo"), "Ctrl+Z", IdeMessage::Undo),
+                    menu_item(tr("menu-edit-redo"), "Ctrl+Y", IdeMessage::Redo),
+                    menu_sep(),
+                    menu_item(tr("menu-edit-find"), "Ctrl+F", IdeMessage::OpenFind),
+                    menu_item(
+                        tr("menu-edit-format"),
+                        if has_tab_selection { "Ctrl+Shift+F" } else { "Shift+Alt+F" },
+                        if has_tab_selection {
+                            IdeMessage::FormatSelection
+                        } else {
+                            IdeMessage::FormatDocument
+                        },
+                    ),
+                ]
+                .spacing(3)
+                .width(Length::Fixed(215.0))
+                .into(),
+                76.0,
+            ),
+            TopMenu::Sidebars => (
+                column![
+                    sidebar_item(tr("menu-sidebars-variables"), variables_open, "", IdeMessage::ToggleVariables),
+                    sidebar_item(tr("menu-sidebars-function-list"), api_drawer_open, "F2", IdeMessage::ToggleApiDrawer),
+                ]
+                .spacing(3)
+                .width(Length::Fixed(215.0))
+                .into(),
+                142.0,
+            ),
+        };
+
+        let dropdown_box = container(dropdown_content)
+            .padding(6)
+            .style(|_t: &Theme| container::Style {
+                background: Some(Background::Color(iced::Color::from_rgb(0.16, 0.17, 0.20))),
+                border: Border {
+                    color: IDE_DARK_GRAY,
+                    width: 1.0,
+                    radius: 6.0.into(),
+                },
+                ..Default::default()
+            });
+
+        let menu_overlay = container(dropdown_box)
+            .width(Fill)
+            .height(Fill)
+            .align_x(iced::alignment::Horizontal::Left)
+            .align_y(iced::alignment::Vertical::Top)
+            .padding(iced::Padding {
+                top: 28.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: left_offset,
+            });
+
+        full_stack = full_stack.push(dismiss_backdrop).push(menu_overlay);
+    }
 
     if help_menu_open {
         let dismiss_backdrop = mouse_area(
@@ -3992,7 +4091,7 @@ fn render_ide_layout<'a>(
             .align_x(iced::alignment::Horizontal::Right)
             .align_y(iced::alignment::Vertical::Top)
             .padding(iced::Padding {
-                top: 42.0,
+                top: 70.0,
                 right: 64.0,
                 bottom: 0.0,
                 left: 0.0,
@@ -4020,6 +4119,7 @@ fn render_ide_layout<'a>(
             new_theme_name,
             selected_custom_func,
             new_custom_func_input,
+            settings_backup_status,
             window_height,
             theme,
         ))
@@ -4348,6 +4448,7 @@ mod tests {
             &settings,
             false,
             false,
+            Some(TopMenu::File),
             SettingsTab::General,
             SyntaxColorTarget::Background,
             "#202225",
@@ -4357,6 +4458,7 @@ mod tests {
             "",
             None,
             "",
+            Some((false, "Settings backed up")),
             None,
             0,
             None,
@@ -4392,6 +4494,7 @@ mod tests {
             &settings,
             true,
             false,
+            Some(TopMenu::Edit),
             SettingsTab::EditorSyntax,
             SyntaxColorTarget::CustomFunction,
             "#82AAFF",
@@ -4401,6 +4504,7 @@ mod tests {
             "",
             None,
             "",
+            Some((false, "Settings backed up")),
             None,
             0,
             None,
@@ -4433,6 +4537,7 @@ mod tests {
             &settings,
             true,
             false,
+            Some(TopMenu::Sidebars),
             SettingsTab::Formatting,
             SyntaxColorTarget::Background,
             "#202225",
@@ -4442,6 +4547,7 @@ mod tests {
             "",
             None,
             "",
+            Some((false, "Settings backed up")),
             None,
             0,
             None,
@@ -4478,6 +4584,7 @@ mod tests {
             &settings,
             false,
             false,
+            Some(TopMenu::File),
             SettingsTab::General,
             SyntaxColorTarget::Background,
             "#202225",
@@ -4487,6 +4594,7 @@ mod tests {
             "",
             None,
             "",
+            Some((false, "Settings backed up")),
             None,
             0,
             None,
@@ -4501,7 +4609,7 @@ mod tests {
     #[test]
     fn test_ide_initial_template_and_command_snippet() {
         let tab = IdeTab::new_empty("untitled.lsp".to_string());
-        assert_eq!(tab.content.text(), ";; OpenCAD LISP script\n");
+        assert_eq!(tab.content.text(), "");
 
         let doc = API_DOCS.iter().find(|d| d.name == "entmake").expect("entmake doc");
         assert_eq!(doc.signature, "(entmake dxf-alist) -> dxf-alist | nil");

@@ -58,6 +58,22 @@ ide-welcome = === OpenCAD LISP IDE (OCIDE) ===
     Type OpenCAD LISP code above and click 'Load Script' (F5) or 'Load Selection' (F8).
     Use the REPL input line below for interactive OpenCAD LISP evaluation.
 
+## OCIDE Menu Bar
+menu-file = File
+menu-file-new = New
+menu-file-open = Open...
+menu-file-save = Save
+menu-file-save-as = Save As...
+menu-file-close = Close
+menu-edit = Edit
+menu-edit-undo = Undo
+menu-edit-redo = Redo
+menu-edit-find = Find...
+menu-edit-format = Format
+menu-sidebars = Sidebars
+menu-sidebars-variables = Variables
+menu-sidebars-function-list = λ Function List
+
 ## OCIDE Toolbar
 toolbar-continue-tip = Continue (F5)
 toolbar-step-over-tip = Step Over (F10)
@@ -70,23 +86,8 @@ toolbar-debugging-badge = ● DEBUGGING
 toolbar-load-script-tip = Load Script (F5)
 toolbar-load-selection-tip = Load Selection (F8)
 toolbar-start-debugging-tip = Start Debugging
+toolbar-new = New
 toolbar-new-tab-tip = New Script Tab
-toolbar-open = Open
-toolbar-open-tip = Open Script File
-toolbar-save = Save
-toolbar-save-tip = Save Script File (Ctrl+S)
-toolbar-save-as = Save As...
-toolbar-save-as-tip = Save Script As New File (Ctrl+Shift+S)
-toolbar-undo-tip = Undo (Ctrl+Z)
-toolbar-redo-tip = Redo (Ctrl+Y / Ctrl+Shift+Z)
-toolbar-format = Format
-toolbar-format-tip = Format OpenCAD LISP Document (Shift+Alt+F) | Selection (Ctrl+Shift+F)
-toolbar-find = Find
-toolbar-find-tip = Find (Ctrl+F) | Replace (Ctrl+H)
-toolbar-variables = Variables
-toolbar-variables-tip = Toggle Variables Panel
-toolbar-function-list = λ Function List
-toolbar-function-list-tip = Toggle OpenCAD LISP Function List & Reference (F2)
 toolbar-clear-output = Clear Output
 toolbar-clear-output-tip = Clear Output Console
 toolbar-switch-to-cad = Switch to CAD
@@ -204,6 +205,17 @@ settings-auto-transparency = Automatically switch IDE to transparent when debugg
 settings-scripts-dir-title = Default Scripts Location
 settings-btn-browse = 📂 Browse...
 settings-btn-reset = ↺ Reset
+settings-backup-title = Settings Backup & Restore
+settings-backup-note = Save a copy of your OCIDE settings to any folder, or load a previously saved backup.
+settings-btn-backup = 💾 Back Up Settings...
+settings-btn-load-backup = 📂 Load Settings...
+settings-backup-saved = Settings backed up to { $path }
+settings-backup-save-failed = Failed to back up settings ({ $path }): { $error }
+settings-backup-loaded = Settings loaded from { $path }
+settings-backup-load-failed = Failed to load settings ({ $path }): { $error }
+dialog-title-backup-settings = Back Up OCIDE Settings
+dialog-title-load-settings = Load OCIDE Settings Backup
+dialog-filter-json = JSON Settings (*.json)
 settings-editor-font-label = Editor Font:
 settings-font-size-label = Size:
 settings-btn-default-font = ↺ Default Font
