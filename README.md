@@ -1,3 +1,7 @@
+This repo is not under development anymore. This plugin was added to the main [OpenCADStudio](https://github.com/HakanSeven12/OpenCADStudio) package and is being developed alongside it now.
+
+
+
 # OpenCAD LISP Runner & OCIDE Editor Plugin
 
 > [!WARNING]
